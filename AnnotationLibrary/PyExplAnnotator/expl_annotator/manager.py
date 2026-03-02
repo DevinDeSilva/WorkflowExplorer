@@ -184,11 +184,54 @@ class ProvOneManager:
 
         for n, value in metadata.items():
             if not isinstance(value, str):
+                value = str(value)
+            
+            if not isinstance(value, str):
                 raise ValueError(f"Metadata values must be strings. Key: {n}")
             
             self.add_to_graph(object_name, n, value, literal=True, lang="en", dtype='xsd:string')
 
     # --- ProvOne Specific Functions ---
+    
+    def prov_ai_task(self, name, input, output, details):
+        print("AI Task Details:")
+        ai_task_name = entity_marking(name_concat("AI_Task", name), self.config)
+        self.add_to_graph(ai_task_name, "a", "eo:AITask")
+
+        ai_task_input = {}
+        for inp_key, inp_val in input.items():
+            inp_name = entity_marking(name_concat("AI_Task", name, "Input", inp_key), self.config)
+            
+            self.add_to_graph(ai_task_name, "sio:SIO_000230", inp_name)
+            self.add_to_graph(inp_name, "prov:value", inp_val, literal=True, lang="en", dtype='xsd:string')
+            
+            ai_task_input[inp_key] = {
+                "name": inp_name,
+                "value": inp_val,
+                "metadata": {}
+            }
+        
+        ai_task_output = {}
+        for out_key, out_val in output.items():
+            # if function_output:
+            #     self.add_to_graph(ai_task_name, "sio:SIO_000229", out_val)
+            #     self.add_to_graph(out_val, "eo:generatedBy", ai_task_name)
+                
+            out_name = entity_marking(name_concat("AI_Task", name, "Data", out_key), self.config)
+            self.add_to_graph(out_name, "prov:value", out_val, literal=True, lang="en", dtype='xsd:string')
+            self.add_to_graph(ai_task_name, "sio:SIO_000229", out_name)   
+            ai_task_output[out_key] = {
+                "name": out_name,
+                "value": out_val,
+                "metadata": {}
+            }
+
+        details['input'] = ai_task_input
+        details['output'] = ai_task_output
+        details['name'] = ai_task_name
+
+        return details
+
 
     def prov_program(self, name, has_in_port, has_out_port, has_sub_program=None, metadata=None, ai_task=None):
         print(f"Creating program: {name}")
@@ -250,30 +293,44 @@ class ProvOneManager:
             self.add_metadata_to_object(prog_name, metadata)
 
         # Process AI Task
-        if ai_task:
-            print("AI Task Details:")
-            ai_task_name = entity_marking(name_concat("AI_Task", name), self.config)
-            self.add_to_graph(ai_task_name, "a", "eo:AITask")
+        # if ai_task:
+            # print("AI Task Details:")
+            # ai_task_name = entity_marking(name_concat("AI_Task", name), self.config)
+            # self.add_to_graph(ai_task_name, "a", "eo:AITask")
 
-            ai_task_input = {}
-            if 'input' in ai_task:
-                for inp_key, inp_val in ai_task['input'].items():
-                    inp_name = entity_marking(name_concat("AI_Task", name, "Input", inp_key), self.config)
+            # ai_task_input = {}
+            # if 'input' in ai_task:
+            #     for inp_key, inp_val in ai_task['input'].items():
+            #         inp_name = entity_marking(name_concat("AI_Task", name, "Input", inp_key), self.config)
                     
-                    self.add_to_graph(ai_task_name, "sio:SIO_000230", inp_name)
-                    self.add_to_graph(inp_name, "prov:value", inp_val, literal=True, lang="en", dtype='xsd:string')
+            #         self.add_to_graph(ai_task_name, "sio:SIO_000230", inp_name)
+            #         self.add_to_graph(inp_name, "prov:value", inp_val, literal=True, lang="en", dtype='xsd:string')
                     
-                    ai_task_input[inp_key] = {
-                        "name": inp_name,
-                        "value": inp_val,
-                        "metadata": {}
-                    }
+            #         ai_task_input[inp_key] = {
+            #             "name": inp_name,
+            #             "value": inp_val,
+            #             "metadata": {}
+            #         }
 
-            self.add_to_graph(ai_task_name, "sio:SIO_000229", prog_name)
-            self.add_to_graph(prog_name, "eo:generatedBy", ai_task_name)
-            details['aiTask'] = ai_task
+            
+            # details['aiTask'] = ai_task
+            # details['aiTask'] = self.prov_AITask(
+            #     name, 
+            #     ai_task['input'], 
+            #     ai_task['output'], 
+            #     ai_task['details'],
+            #     function_output=True
+            # )
 
         return details
+    
+    def set_generated_function(self, prog_name, ai_name):
+        self.add_to_graph(ai_name, "sio:SIO_000229", prog_name)
+        self.add_to_graph(prog_name, "sio:SIO_000232", ai_name)
+        
+    def set_ai_component(self, exe_name, ai_name):
+        self.add_to_graph(exe_name, "sio:SIO_000369", ai_name)
+        self.add_to_graph(ai_name, "sio:SIO_000313", exe_name)
 
     def prov_channel(self, name, connects_to, metadata=None):
         print(f"Creating channel: {name}")
